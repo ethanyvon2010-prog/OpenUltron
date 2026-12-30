@@ -1,0 +1,258 @@
+diff --git a/README.md b/README.md
+index e50297f..2ce3636 100644
+--- a/README.md
++++ b/README.md
+@@ -356,6 +356,17 @@ ULTRON_DESKTOP_STT=small
+ 
+ `ULTRON_STT_LANGUAGE` is the Whisper language code the orb listens for (default `en`). Use a multilingual Whisper model with it (`small` or `base`, not the default `base.en`). `ULTRON_REPLY_LANGUAGE` makes the orb always answer in that language, and `ULTRON_VOICE` picks a matching Edge neural voice. In the HUD, pick **Settings → Language you speak → Português (Brasil)**.
+ 
++**Français :**
++
++```env
++ULTRON_STT_LANGUAGE=fr
++ULTRON_REPLY_LANGUAGE=French
++ULTRON_VOICE=fr-FR-HenriNeural
++ULTRON_DESKTOP_STT=small
++```
++
++In the HUD, pick **Settings → Language you speak → Français**.
++
+ Then set the model in `~/.openjarvis/config.toml`:
+ 
+ ```toml
+diff --git a/frontend/src/components/PhoneSettings.tsx b/frontend/src/components/PhoneSettings.tsx
+index d0d1845..b459e18 100644
+--- a/frontend/src/components/PhoneSettings.tsx
++++ b/frontend/src/components/PhoneSettings.tsx
+@@ -40,6 +40,7 @@ const LANGS: Record<Settings['lang'], string> = {
+   'pt-BR': 'Português (Brasil)',
+   'es-ES': 'Español',
+   'it-IT': 'Italiano',
++  'fr-FR': 'Français',
+ };
+ type LookId = Settings['orb'] | 'humanoid';
+ const LOOKS: [LookId, string, string][] = [
+diff --git a/frontend/src/lib/language.test.ts b/frontend/src/lib/language.test.ts
+index 27e82bf..d0c4490 100644
+--- a/frontend/src/lib/language.test.ts
++++ b/frontend/src/lib/language.test.ts
+@@ -21,7 +21,7 @@ describe('replyIn', () => {
+ });
+ 
+ describe('replyLanguage (the language chosen in Settings)', () => {
+-  it.each([['es-ES', 'Spanish'], ['it-IT', 'Italian'], ['pt-BR', 'Brazilian Portuguese'], ['hi-IN', 'Hindi']])('%s, with Gemma too', (lang, name) => {
++  it.each([['es-ES', 'Spanish'], ['it-IT', 'Italian'], ['pt-BR', 'Brazilian Portuguese'], ['hi-IN', 'Hindi'], ['fr-FR', 'French']])('%s, with Gemma too', (lang, name) => {
+     expect(replyLanguage(lang)).toContain(name);
+     expect(replyLanguage(lang, true)).toBe(replyLanguage(lang)); // Gemma answered Portuguese in English
+     expect(replyIn('¿Qué tiempo hace hoy?', lang)).toBe(''); // nothing pulls it back to English
+diff --git a/frontend/src/lib/language.ts b/frontend/src/lib/language.ts
+index 899f8b1..af18dcf 100644
+--- a/frontend/src/lib/language.ts
++++ b/frontend/src/lib/language.ts
+@@ -14,6 +14,7 @@ export function replyLanguage(lang: string, brief = false): string {
+   if (lang === 'pt-BR') return 'Always reply in Brazilian Portuguese, whatever language the request is in. Address the user as "senhor".';
+   if (lang === 'es-ES') return 'Always reply in Spanish, whatever language the request is in. Say titles like "sir" in Spanish too.';
+   if (lang === 'it-IT') return 'Always reply in Italian, whatever language the request is in. Say titles like "sir" in Italian too.';
++  if (lang === 'fr-FR') return 'Always reply in French, whatever language the request is in. Address the user as "monsieur".';
+   if (lang === 'hi-IN') return 'Reply in simple spoken Hindi written in Devanagari script (keep English tech words in Latin letters).';
+   if (brief) return 'Reply in English, or in Devanagari if the user speaks Hindi.';
+   // Hindi in Latin letters ("haan sir") goes to the English voice and comes out mangled.
+diff --git a/frontend/src/pages/UltronPage.tsx b/frontend/src/pages/UltronPage.tsx
+index 52c62db..c72f104 100644
+--- a/frontend/src/pages/UltronPage.tsx
++++ b/frontend/src/pages/UltronPage.tsx
+@@ -84,7 +84,7 @@ const isMaleVoice = (id: string) => id[1] === 'm';
+ export type Settings = {
+   accent: Accent;
+   ears: 'browser' | 'whisper'; // browser = Edge/Chrome cloud recognition, live + fast
+-  lang: 'en-IN' | 'en-GB' | 'en-US' | 'hi-IN' | 'pt-BR' | 'es-ES' | 'it-IT';
++  lang: 'en-IN' | 'en-GB' | 'en-US' | 'hi-IN' | 'pt-BR' | 'es-ES' | 'it-IT' | 'fr-FR';
+   engine: 'ultron' | 'browser' | 'kokoro';
+   browserVoice: string; // '' = best British voice available
+   kokoroVoice: string;
+@@ -1028,9 +1028,11 @@ export function UltronPage() {
+         if (onNativePhone()) return void speakNative(text, hindi ? 'hi-IN' : s.lang, isMaleVoice(s.kokoroVoice), s.rate).catch(() => undefined).then(resolve);
+         if (!HAS_BROWSER_VOICE) return resolve(); // the reply is still on screen
+         const u = new SpeechSynthesisUtterance(text);
+-        const v = hindi ? speechSynthesis.getVoices().find((x) => x.lang === 'hi-IN') : pickBrowserVoice(s.browserVoice);
++        const french = !hindi && s.lang === 'fr-FR';
++        const v = hindi || french ? speechSynthesis.getVoices().find((x) => x.lang === (hindi ? 'hi-IN' : 'fr-FR')) : pickBrowserVoice(s.browserVoice);
+         if (v) u.voice = v;
+         if (hindi) u.lang = 'hi-IN';
++        if (french) u.lang = 'fr-FR';
+         u.rate = s.rate;
+         u.onend = u.onerror = () => resolve();
+         if (onWebPhone()) {
+@@ -2588,6 +2590,7 @@ export function UltronPage() {
+                   <option value="en-US">English (US)</option>
+                   <option value="hi-IN">Hindi (Ultron replies in Hindi)</option>
+                   <option value="pt-BR">Português (Brasil)</option>
++                  <option value="fr-FR">Français</option>
+                 </select>
+               </Tip>
+             </label>
+diff --git a/src/ultron/languages/fr.json b/src/ultron/languages/fr.json
+new file mode 100644
+index 0000000..c647726
+--- /dev/null
++++ b/src/ultron/languages/fr.json
+@@ -0,0 +1,40 @@
++{
++  "code": "fr",
++  "name": "Français",
++  "script": "",
++  "tts_voice": "fr-FR-HenriNeural",
++  "yes": "oui|ouais|d['’]accord|vas[- ]y|confirme|envoie([- ]le)?",
++  "yes_and": "oui|ouais|d['’]accord|vas[- ]y",
++  "no": "non|annule|arrête|ne fais pas|n['’]envoie pas",
++  "remember": "souviens[- ]toi|rappelle[- ]toi|retiens|mémorise|n['’]oublie pas|note (que|ça)",
++  "forget": "oublie|supprime|efface",
++  "remind": "rappelle[- ]moi|rappel|réveille[- ]moi|alarme|préviens[- ]moi",
++  "latin_words": [
++    "je",
++    "tu",
++    "est",
++    "vous",
++    "nous",
++    "bonjour",
++    "monsieur",
++    "le",
++    "les",
++    "des",
++    "une",
++    "pas",
++    "c'est",
++    "voici",
++    "avec",
++    "pour",
++    "votre",
++    "il",
++    "fait",
++    "oui",
++    "et",
++    "du",
++    "au",
++    "sur",
++    "bien"
++  ],
++  "checked_by": "brouillon généré par IA, à relire par un francophone"
++}
+\ No newline at end of file
+diff --git a/src/ultron/server/screen_text.py b/src/ultron/server/screen_text.py
+index 7335cdf..7b5f148 100644
+--- a/src/ultron/server/screen_text.py
++++ b/src/ultron/server/screen_text.py
+@@ -18,7 +18,7 @@ _KIND = re.compile(
+ )
+ # The words for it in the languages Ultron speaks; OCR may drop the cedilla.
+ _SECRET = re.compile(
+-    r"\b(password|passcode|pass code|pin|cvv|cvc|parola\w*|[sş]ifre\w*|senha)\b|पासवर्ड",
++    r"\b(password|passcode|pass code|pin|cvv|cvc|parola\w*|mot de passe|[sş]ifre\w*|senha)\b|पासवर्ड",
+     re.I,
+ )
+ 
+diff --git a/src/ultron/server/ultron_brain.py b/src/ultron/server/ultron_brain.py
+index 1732a10..c578ae1 100644
+--- a/src/ultron/server/ultron_brain.py
++++ b/src/ultron/server/ultron_brain.py
+@@ -190,7 +190,7 @@ _NO = re.compile(rf"^\s*({languages.phrases('no')})\b", re.I)
+ _YES_AND = re.compile(rf"^\s*({languages.phrases('yes_and')})\b[\s,.!]*(.*)$", re.I)
+ _YES_FILLER = set("the it that this please now app ultron sir and".split())
+ _UNSURE = set(
+-    "no not don dont cancel stop wait but instead keep nahi mat nao nein nicht non".split()
++    "no not don dont cancel stop wait but instead keep nahi mat nao nein nicht non pas mais annule attends".split()
+ )
+ 
+ 
+diff --git a/src/ultron/ultron_voice.py b/src/ultron/ultron_voice.py
+index 818194d..b73e885 100644
+--- a/src/ultron/ultron_voice.py
++++ b/src/ultron/ultron_voice.py
+@@ -38,6 +38,25 @@ def is_hindi(text: str) -> bool:
+     return hits >= 2 and hits >= 0.25 * len(words)
+ 
+ 
++FRENCH_VOICE = os.environ.get("ULTRON_FRENCH_VOICE", languages.get("fr")["tts_voice"])
++_FRENCH = set(languages.get("fr")["latin_words"])
++
++
++def is_french(text: str) -> bool:
++    """Mostly common French words (none of which alone decides it)."""
++    words = re.findall(r"[a-zà-ÿœ']+", text.lower().replace("’", "'"))
++    hits = sum(w in _FRENCH for w in words)
++    return hits >= 2 and hits >= 0.2 * len(words)
++
++
++def voice_for(text: str, voice: str | None = None) -> str:
++    if is_hindi(text):
++        return HINDI_VOICE
++    if is_french(text):
++        return FRENCH_VOICE
++    return voice or VOICE
++
++
+ def fx(audio: np.ndarray, sr: int, amount: float | None = None) -> np.ndarray:
+     """Metallic resonance + a second, slightly late voice + a faint digital buzz."""
+     from scipy.signal import butter, lfilter
+@@ -112,7 +131,7 @@ def _synth(text: str, voice: str | None) -> tuple[np.ndarray, int]:
+         buf = b""
+         async for chunk in edge_tts.Communicate(
+             text,
+-            HINDI_VOICE if is_hindi(text) else voice or VOICE,
++            voice_for(text, voice),
+             rate=RATE,
+             pitch=PITCH,
+         ).stream():
+diff --git a/tests/test_language_packs.py b/tests/test_language_packs.py
+index 2e88910..4cf0642 100644
+--- a/tests/test_language_packs.py
++++ b/tests/test_language_packs.py
+@@ -9,7 +9,7 @@ from ultron.server import assistant_tools, ultron_brain
+ 
+ 
+ def test_english_loads_first_and_hindi_after_it():
+-    assert list(languages.packs()) == ["en", "hi"]
++    assert list(languages.packs()) == ["en", "fr", "hi"]
+     assert all(p["checked_by"] for p in languages.packs().values())
+ 
+ 
+@@ -17,17 +17,18 @@ def test_the_confirmation_pattern_is_exactly_what_it_was_before_the_packs():
+     old = (
+         r"^\s*(yes|yeah|yep|yup|ok(ay)?|sure|send( it| now)?|go ahead|"
+         r"confirm(ed)?|do it|"
++        r"oui|ouais|d['’]accord|vas[- ]y|confirme|envoie([- ]le)?|"
+         r"haan?|ha|ji|bhej( do|o)?|haan bhej( do)?)\b[\s.!,]*"
+         r"((please|sir|ultron)[\s.!,]*){0,2}$"
+     )
+     assert ultron_brain._YES.pattern == old
+     assert (
+         ultron_brain._NO.pattern
+-        == r"^\s*(no|nope|nah|cancel|stop|don'?t|mat|nahi|rehne do)\b"
++        == r"^\s*(no|nope|nah|cancel|stop|don'?t|non|annule|arrête|ne fais pas|n['’]envoie pas|mat|nahi|rehne do)\b"
+     )
+     assert (
+         ultron_brain._YES_AND.pattern
+-        == r"^\s*(yes|yeah|yep|ok(ay)?|sure|go ahead|haan?)\b[\s,.!]*(.*)$"
++        == r"^\s*(yes|yeah|yep|ok(ay)?|sure|go ahead|oui|ouais|d['’]accord|vas[- ]y|haan?)\b[\s,.!]*(.*)$"
+     )
+ 
+ 
+@@ -73,3 +74,18 @@ def test_the_hindi_voice_and_detection_come_from_the_pack():
+ )
+ def test_the_tools_check_the_words_from_the_packs(tool, args, refusal):
+     assert assistant_tools.run(tool, args, said="open my mail") == refusal
++
++
++@pytest.mark.parametrize("said", ["oui", "Oui, Ultron", "d'accord", "vas-y"])
++def test_french_yes(said):
++    assert ultron_brain._YES.match(said)
++
++
++@pytest.mark.parametrize("said", ["non", "annule", "oui mais attends", "n'envoie pas"])
++def test_french_refusals_do_not_approve(said):
++    assert not ultron_brain._YES.match(said)
++
++
++def test_french_voice():
++    assert ultron_voice.voice_for("Bonjour monsieur, je suis là.") == "fr-FR-HenriNeural"
++    assert not ultron_voice.is_french("Open my email and read the latest message.")
